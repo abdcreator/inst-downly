@@ -1,12 +1,18 @@
 import io, os, re, tempfile, time
 from flask import Flask, request, send_file, jsonify
 import yt_dlp
+import imageio_ffmpeg
 
 app = Flask(__name__)
 BASE = os.path.dirname(os.path.abspath(__file__))
 REEL = re.compile(r"^(?:https?://)?(www\.)?instagram\.com/(?:(?!share/)[\w.]+/)?(reel|reels|p)/([\w-]+)")
 hits = {}  # IP -> recent request times
 stats = {"success": 0, "failed": 0}
+
+
+@app.get("/google3b68e5efdec3efb6.html")
+def google_verify():
+    return "google-site-verification: google3b68e5efdec3efb6.html"
 
 
 @app.get("/admin")
@@ -49,7 +55,10 @@ def download():
     with tempfile.TemporaryDirectory() as folder:
         options = {
             "outtmpl": os.path.join(folder, "video.%(ext)s"),
-            "format": "best[ext=mp4]/best",
+            "format": "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b",
+            "format_sort": ["vcodec:h264"],
+            "merge_output_format": "mp4",
+            "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
             "noplaylist": True,
             "quiet": True,
             "max_filesize": 80 * 1024 * 1024,
