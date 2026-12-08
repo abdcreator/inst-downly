@@ -16,7 +16,14 @@ def home():
 @app.post("/download")
 def download():
     data = request.get_json(silent=True) or {}
-    match = REEL.match(str(data.get("url", "")).strip())
+        url = str(data.get("url", "")).strip()
+    if re.match(r"^https://(www\.)?instagram\.com/share/", url):
+        from curl_cffi import requests as curl
+        try:
+            url = curl.get(url, impersonate="chrome", timeout=15).url
+        except Exception as e:
+            app.logger.error(e)
+    match = REEL.match(url)
     if not match:
         return jsonify(error="Sahi Instagram reel link paste karein."), 400
 
