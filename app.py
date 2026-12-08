@@ -4,8 +4,18 @@ import yt_dlp
 
 app = Flask(__name__)
 BASE = os.path.dirname(os.path.abspath(__file__))
-REEL = re.compile(r"^https://(www\.)?instagram\.com/(reel|reels|p)/([A-Za-z0-9_-]+)")
+REEL = re.compile(r"^(?:https?://)?(www\.)?instagram\.com/(?:(?!share/)[\w.]+/)?(reel|reels|p)/([\w-]+)")
 hits = {}  # IP -> recent request times
+stats = {"success": 0, "failed": 0}
+
+
+@app.get("/admin")
+def admin():
+    password = os.environ.get("ADMIN_PASSWORD")
+    auth = request.authorization
+    if not password or not auth or auth.password != password:
+        return "Login zaroori hai", 401, {"WWW-Authenticate": 'Basic realm="Admin"'}
+    return f"Kamyab: {stats['success']} | Fail: {stats['failed']}"
 
 
 @app.get("/")
@@ -16,7 +26,7 @@ def home():
 @app.post("/download")
 def download():
     data = request.get_json(silent=True) or {}
-        url = str(data.get("url", "")).strip()
+    url = str(data.get("url", "")).strip()
     if re.match(r"^https://(www\.)?instagram\.com/share/", url):
         from curl_cffi import requests as curl
         try:
@@ -52,8 +62,10 @@ def download():
                 video = io.BytesIO(f.read())
         except Exception as e:
             app.logger.error(e)
+            stats["failed"] += 1
             return jsonify(error="Download nahi hua. Reel private hai ya Instagram ne block kiya hai."), 502
 
+    stats["success"] += 1
     return send_file(video, mimetype="video/mp4", as_attachment=True,
                      download_name=f"reel-{code}.mp4")
 
