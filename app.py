@@ -14,8 +14,8 @@ def admin():
     password = os.environ.get("ADMIN_PASSWORD")
     auth = request.authorization
     if not password or not auth or auth.password != password:
-        return "Login zaroori hai", 401, {"WWW-Authenticate": 'Basic realm="Admin"'}
-    return f"Kamyab: {stats['success']} | Fail: {stats['failed']}"
+        return "Login required", 401, {"WWW-Authenticate": 'Basic realm="Admin"'}
+    return f"Successful: {stats['success']} | Failed: {stats['failed']}"
 
 
 @app.get("/")
@@ -35,14 +35,14 @@ def download():
             app.logger.error(e)
     match = REEL.match(url)
     if not match:
-        return jsonify(error="Sahi Instagram reel link paste karein."), 400
+        return jsonify(error="Please paste a valid Instagram reel link."), 400
 
     # limit: 5 downloads per minute per IP
     ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[-1].strip()
     now = time.time()
     recent = [t for t in hits.get(ip, []) if now - t < 60]
     if len(recent) >= 5:
-        return jsonify(error="Bohat zyada requests. 1 minute baad try karein."), 429
+        return jsonify(error="Too many requests. Please try again in 1 minute."), 429
     hits[ip] = recent + [now]
 
     code = match.group(3)
@@ -63,7 +63,7 @@ def download():
         except Exception as e:
             app.logger.error(e)
             stats["failed"] += 1
-            return jsonify(error="Download nahi hua. Reel private hai ya Instagram ne block kiya hai."), 502
+            return jsonify(error="Download failed. The reel may be private, or Instagram blocked the request."), 502
 
     stats["success"] += 1
     return send_file(video, mimetype="video/mp4", as_attachment=True,

@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-US">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reel Saver: Instagram reel download</title>
+<title>INSTAGRAM REEL DOWNLOADER</title>
 <style>
 :root{--bg:#eef0ff;--ink:#1c1a4a;--box:#fff;--accent:#4b3df5;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#14122e;--ink:#eceaff;--box:#221f4a;--accent:#7468ff;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
 main{width:100%;max-width:520px}
-h1{font-size:2.4rem;margin:0 0 8px}
+h1{font-size:2rem;margin:0 0 8px}
 input,button{width:100%;font:inherit;padding:16px;border-radius:12px;margin-top:12px}
 input{border:2px solid var(--accent);background:var(--box);color:var(--ink)}
 button{border:0;background:var(--accent);color:#fff;font-weight:700;cursor:pointer}
@@ -20,18 +20,19 @@ small{display:block;margin-top:24px;opacity:.75}
 </head>
 <body>
 <main>
-  <h1>Reel Saver</h1>
-  <p>Public reel ka link paste karein aur MP4 download karein.</p>
+  <h1>INSTAGRAM REEL DOWNLOADER</h1>
+  <p>Paste a public reel link and download it as an MP4.</p>
   <input id="url" type="url" aria-label="Reel link" placeholder="https://www.instagram.com/reel/...">
   <button id="btn">Download reel</button>
   <p id="msg" role="status"></p>
-  <small>Sirf apni ya ijazat wali videos download karein. Ye website Instagram ya Meta se affiliated nahi hai.</small>
+  <small>Only download your own videos or videos you have permission to use. This website is not affiliated with Instagram or Meta.</small>
+  <small>Developed by: Abdullah Hashmi BSCS Student of FUUAST ISB</small>
 </main>
 <script>
 const url = document.getElementById('url'), btn = document.getElementById('btn'), msg = document.getElementById('msg');
 btn.onclick = async () => {
   btn.disabled = true;
-  msg.textContent = 'Download ho raha hai...';
+  msg.textContent = 'Downloading...';
   try {
     const res = await fetch('/download', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({url:url.value})});
     if (!res.ok) throw new Error((await res.json()).error);
@@ -39,9 +40,9 @@ btn.onclick = async () => {
     a.href = URL.createObjectURL(await res.blob());
     a.download = 'reel.mp4';
     a.click();
-    msg.textContent = 'Video download ho gayi.';
+    msg.textContent = 'Your video has been downloaded.';
   } catch (e) {
-    msg.textContent = e.message || 'Masla aa gaya, dobara try karein.';
+    msg.textContent = e.message || 'Something went wrong. Please try again.';
   }
   btn.disabled = false;
 };
