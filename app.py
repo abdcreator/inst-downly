@@ -15,6 +15,15 @@ def google_verify():
     return "google-site-verification: google3b68e5efdec3efb6.html"
 
 
+LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#4b3df5"/><path d="M32 13v28M20 30l12 12 12-12M18 51h28" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+
+@app.get("/favicon.svg")
+@app.get("/favicon.ico")
+def favicon():
+    return LOGO, 200, {"Content-Type": "image/svg+xml"}
+
+
 @app.get("/admin")
 def admin():
     password = os.environ.get("ADMIN_PASSWORD")
