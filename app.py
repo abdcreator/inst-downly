@@ -5,7 +5,7 @@ import imageio_ffmpeg
 
 app = Flask(__name__)
 BASE = os.path.dirname(os.path.abspath(__file__))
-REEL = re.compile(r"^(?:https?://)?(www\.)?instagram\.com/(?:(?!share/)[\w.]+/)?(reel|reels|p)/([\w-]+)")
+REEL = re.compile(r"^(?:https?://)?(www\.)?instagram\.com/(?:(?!share/)[\w.]+/)?(reel|reels|p|tv)/([\w-]+)")
 hits = {}  # IP -> recent request times
 stats = {"success": 0, "failed": 0}
 
@@ -38,10 +38,15 @@ def home():
     return send_file(os.path.join(BASE, "index.html"))
 
 
-@app.post("/download")
-def download():
+def check_request():
     data = request.get_json(silent=True) or {}
     url = str(data.get("url", "")).strip()
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[-1].strip()
+    now = time.time()
+    recent = [t for t in hits.get(ip, []) if now - t < 60]
+    if len(recent) >= 10:
+        return data, None, (jsonify(error="Too many requests. Please try again in 1 minute."), 429)
+    hits[ip] = recent + [now]
     if re.match(r"^https://(www\.)?instagram\.com/share/", url):
         from curl_cffi import requests as curl
         try:
@@ -50,42 +55,64 @@ def download():
             app.logger.error(e)
     match = REEL.match(url)
     if not match:
-        return jsonify(error="Please paste a valid Instagram reel link."), 400
+        return data, None, (jsonify(error="Please paste a valid Instagram reel or video link."), 400)
+    return data, match.group(3), None
 
-    # limit: 5 downloads per minute per IP
-    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[-1].strip()
-    now = time.time()
-    recent = [t for t in hits.get(ip, []) if now - t < 60]
-    if len(recent) >= 5:
-        return jsonify(error="Too many requests. Please try again in 1 minute."), 429
-    hits[ip] = recent + [now]
 
-    code = match.group(3)
+FAILED = "Download failed. The post may be private, or Instagram blocked the request."
+
+
+@app.post("/info")
+def info():
+    data, code, error = check_request()
+    if error:
+        return error
+    try:
+        with yt_dlp.YoutubeDL({"quiet": True, "playlist_items": "1"}) as ydl:
+            result = ydl.extract_info(f"https://www.instagram.com/reel/{code}/", download=False)
+        if result.get("entries") is not None:
+            result = list(result["entries"])[0]
+        sizes = [min(f["width"], f["height"]) for f in result.get("formats", [])
+                 if f.get("width") and f.get("height")]
+    except Exception as e:
+        app.logger.error(e)
+        return jsonify(error=FAILED), 502
+    top = max(sizes, default=0)
+    options = [q for q in (480, 720, 1080) if q <= top] or [top]
+    return jsonify(qualities=options)
+
+
+@app.post("/download")
+def download():
+    data, code, error = check_request()
+    if error:
+        return error
+    quality = data.get("quality")
+    sort = [f"res:{quality}"] if quality in (480, 720, 1080) else ["res"]
     with tempfile.TemporaryDirectory() as folder:
         options = {
             "outtmpl": os.path.join(folder, "video.%(ext)s"),
-            "format": "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b",
-            "format_sort": ["vcodec:h264"],
+            "format": "bv*+ba/b",
+            "format_sort": sort + ["vcodec:h264"],
             "merge_output_format": "mp4",
             "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
-            "noplaylist": True,
+            "playlist_items": "1",
             "quiet": True,
             "max_filesize": 80 * 1024 * 1024,
         }
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.download([f"https://www.instagram.com/reel/{code}/"])
-            path = os.path.join(folder, os.listdir(folder)[0])
-            with open(path, "rb") as f:
+            with open(os.path.join(folder, os.listdir(folder)[0]), "rb") as f:
                 video = io.BytesIO(f.read())
         except Exception as e:
             app.logger.error(e)
             stats["failed"] += 1
-            return jsonify(error="Download failed. The reel may be private, or Instagram blocked the request."), 502
+            return jsonify(error=FAILED), 502
 
     stats["success"] += 1
     return send_file(video, mimetype="video/mp4", as_attachment=True,
-                     download_name=f"reel-{code}.mp4")
+                     download_name=f"instadownly-{code}.mp4")
 
 
 if __name__ == "__main__":
