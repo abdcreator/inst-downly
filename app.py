@@ -1,0 +1,55 @@
+import io, os, re, tempfile, time
+from flask import Flask, request, send_file, jsonify
+import yt_dlp
+
+app = Flask(__name__)
+BASE = os.path.dirname(os.path.abspath(__file__))
+REEL = re.compile(r"^https://(www\.)?instagram\.com/(reel|reels|p)/([A-Za-z0-9_-]+)")
+hits = {}  # IP -> recent request times
+
+
+@app.get("/")
+def home():
+    return send_file(os.path.join(BASE, "index.html"))
+
+
+@app.post("/download")
+def download():
+    data = request.get_json(silent=True) or {}
+    match = REEL.match(str(data.get("url", "")).strip())
+    if not match:
+        return jsonify(error="Sahi Instagram reel link paste karein."), 400
+
+    # limit: 5 downloads per minute per IP
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[-1].strip()
+    now = time.time()
+    recent = [t for t in hits.get(ip, []) if now - t < 60]
+    if len(recent) >= 5:
+        return jsonify(error="Bohat zyada requests. 1 minute baad try karein."), 429
+    hits[ip] = recent + [now]
+
+    code = match.group(3)
+    with tempfile.TemporaryDirectory() as folder:
+        options = {
+            "outtmpl": os.path.join(folder, "video.%(ext)s"),
+            "format": "best[ext=mp4]/best",
+            "noplaylist": True,
+            "quiet": True,
+            "max_filesize": 80 * 1024 * 1024,
+        }
+        try:
+            with yt_dlp.YoutubeDL(options) as ydl:
+                ydl.download([f"https://www.instagram.com/reel/{code}/"])
+            path = os.path.join(folder, os.listdir(folder)[0])
+            with open(path, "rb") as f:
+                video = io.BytesIO(f.read())
+        except Exception as e:
+            app.logger.error(e)
+            return jsonify(error="Download nahi hua. Reel private hai ya Instagram ne block kiya hai."), 502
+
+    return send_file(video, mimetype="video/mp4", as_attachment=True,
+                     download_name=f"reel-{code}.mp4")
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
