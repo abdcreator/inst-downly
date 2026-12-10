@@ -24,6 +24,20 @@ def favicon():
     return ICON, 200, {"Content-Type": "image/png"}
 
 
+@app.get("/robots.txt")
+def robots():
+    text = "User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: " + request.host_url + "sitemap.xml\n"
+    return text, 200, {"Content-Type": "text/plain"}
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+           f'<url><loc>{request.host_url}</loc></url></urlset>')
+    return xml, 200, {"Content-Type": "application/xml"}
+
+
 @app.get("/admin")
 def admin():
     password = os.environ.get("ADMIN_PASSWORD")
